@@ -1,13 +1,18 @@
 import makeWASocket, {
   useMultiFileAuthState,
-  DisconnectReason
+  DisconnectReason,
+  fetchLatestWaWebVersion
 } from "@whiskeysockets/baileys";
 import pino from "pino";
 import qrcode from "qrcode-terminal";
 async function iniciarBot() {
   const { state, saveCreds } = await useMultiFileAuthState("./sesion");
 
+  // WhatsApp rechaza (error 405) las versiones antiguas del protocolo
+  const { version } = await fetchLatestWaWebVersion();
+
   const sock = makeWASocket({
+    version,
     auth: state,
     logger: pino({ level: "silent" })
   });
@@ -28,7 +33,7 @@ async function iniciarBot() {
       const codigo = lastDisconnect?.error?.output?.statusCode;
       const reconectar = codigo !== DisconnectReason.loggedOut;
       console.log("⚠️ Conexión cerrada. Reconectando:", reconectar);
-      if (reconectar) iniciarBot();
+      if (reconectar) setTimeout(iniciarBot, 3000);
     }
   });
 

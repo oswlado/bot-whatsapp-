@@ -10,7 +10,19 @@ async function iniciarBot() {
     auth: state,
     logger: pino({ level: "silent" })
   });
-
+calcetin.ev.on("conexión.actualizar", async (actualizar) => {
+  const { conexión } = actualizar;
+  if (conexión === "abierto" && !calcetin.authState.creds.registered) {
+    const telefono = "521XXXXXXXXXX"; // Tu número a 10 dígitos con código de país
+    try {
+      const código = await calcetin.requestPairingCode(telefono);
+      console.log("Tu código de vinculación es:", código);
+    } catch (error) {
+      console.error("Error al pedir el código:", error);
+    }
+  }
+});
+  
   sock.ev.on("creds.update", saveCreds);
 sock.ev.on("connection.update", async (update) => {
 const { connection, lastDisconnect } = update;

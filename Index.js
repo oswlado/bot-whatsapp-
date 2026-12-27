@@ -3,7 +3,6 @@ import makeWASocket, {
   DisconnectReason
 } from "@whiskeysockets/baileys";
 import pino from "pino";
-import qrcode from "qrcode-terminal";
 async function iniciarBot() {
   const { state, saveCreds } = await useMultiFileAuthState("./sesion");
 
@@ -13,13 +12,12 @@ async function iniciarBot() {
   });
 
   sock.ev.on("creds.update", saveCreds);
-
-  sock.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
-    if (qr) {
-      console.log("Escanea este QR con el WhatsApp del número del bot:");
-      qrcode.generate(qr, { small: true });
-    }
-
+sock.ev.on("connection.update", async (update) => {
+const { connection, lastDisconnect } = update;
+if (connection === "open") {
+console.log("✅ Bot conectado y listo.");
+}
+});                                  
     if (connection === "open") {
       console.log("✅ Bot conectado y listo.");
     }

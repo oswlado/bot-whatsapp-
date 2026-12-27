@@ -30,43 +30,8 @@ client.on('message', async (msg) => {
     const autor = msg.author || msg.from;
     const mencion = msg.mentionedIds;
 
-    // ======================
-    // COMANDO MENÚ
-    // ======================
-    if (texto === '!menu' || texto === '!ayuda' || texto === '!comandos' || texto === '!help') {
-        await msg.reply(
-`🌸 *MENÚ DE COMANDOS - Clan Sakuras L.I.D* 🌸
-
-*Comandos de Moderación* (Solo Administradores):
-
-*!ban @usuario*
-→ Expulsa a una persona del grupo
-
-*!closed* o *!cerrar*
-→ Cierra el grupo (solo admins pueden escribir)
-
-*!open* o *!abrir*
-→ Abre el grupo (todos pueden escribir)
-
-*!warn @usuario [motivo]*
-→ Da una advertencia a un usuario
-Ejemplo: !warn @usuario Falta de respeto
-
-*!advertencias @usuario*
-→ Muestra cuántas advertencias tiene una persona
-
-────────────────────
-*Otros comandos:*
-
-*!menu*
-→ Muestra este menú de comandos
-
-_El bot funciona en todos los grupos del clan._`
-        );
-    }
-
     // !ban @usuario
-    else if (texto.startsWith('!ban')) {
+    if (texto.startsWith('!ban')) {
         const isAdmin = chat.participants.find(p => p.id._serialized === autor)?.isAdmin;
         if (!isAdmin) return msg.reply('❌ Solo los administradores pueden usar este comando.');
 
@@ -109,7 +74,6 @@ _El bot funciona en todos los grupos del clan._`
     }
 
     // !warn / !advertencia
-    else if (texto.startsWith('!warn') || texto.startsWith('!advertencia')) {
         const isAdmin = chat.participants.find(p => p.id._serialized === autor)?.isAdmin;
         if (!isAdmin) return msg.reply('❌ Solo los administradores pueden dar advertencias.');
 
@@ -159,6 +123,20 @@ _El bot funciona en todos los grupos del clan._`
         });
 
         await msg.reply(textoAdv);
+    }
+
+    // !ayuda
+    else if (texto === '!ayuda' || texto === '!help') {
+        await msg.reply(
+            `*🌸 Comandos - Clan Sakuras L.I.D*\n\n` +
+            `*!ban @usuario* → Expulsa del grupo\n` +
+            `*!closed* / *!cerrar* → Cierra el grupo\n` +
+            `*!open* / *!abrir* → Abre el grupo\n` +
+            `*!warn @usuario [motivo]* → Da advertencia\n` +
+            `*!advertencias @usuario* → Ver advertencias\n` +
+            `*!ayuda* → Lista de comandos\n\n` +
+            `_Solo admins pueden usar ban, closed, open y warn._`
+        );
     }
 });
 

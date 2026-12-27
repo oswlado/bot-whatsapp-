@@ -143,7 +143,7 @@ async function iniciarBot() {
     }
   });
 
-  sock.ev.on("messages.upsert", async ({ messages }) => {
+  const atenderMensaje = async ({ messages }) => {
     const msg = messages[0];
     if (!msg?.message || msg.key.fromMe) return;
 
@@ -188,6 +188,21 @@ async function iniciarBot() {
       await sock.sendMessage(jid, {
         text: "🔓 Grupo abierto. Todos pueden enviar mensajes."
       });
+    }
+  };
+
+  // Un error al atender un mensaje no debe tumbar el bot
+  sock.ev.on("messages.upsert", async (evento) => {
+    try {
+      await atenderMensaje(evento);
+    } catch (error) {
+      console.error("Error al atender un mensaje:", error.message);
+      const jid = evento.messages[0]?.key?.remoteJid;
+      if (jid && error.message === "not-authorized") {
+        await sock
+          .sendMessage(jid, { text: "⚠️ Hazme administrador del grupo para usar este comando." })
+          .catch(() => {});
+      }
     }
   });
 }

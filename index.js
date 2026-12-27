@@ -8,6 +8,7 @@ import qrcode from "qrcode-terminal";
 import QRCode from "qrcode";
 import http from "node:http";
 import { rm } from "node:fs/promises";
+import { manejarMensaje } from "./comandos.js";
 
 let estado = "iniciando";
 let qrActual = null;
@@ -63,9 +64,7 @@ http
     let contenido = "<p>Conectando con WhatsApp…</p>";
     let refrescar = true;
     if (estado === "conectado") {
-      contenido = "<p>✅ Bot conectado y listo.</p><p>Escribe <b>.menu</b> en un grupo.</p>";
-    } else if (estado === "sesion-cerrada") {
-      contenido = "<p>La sesión se cerró desde el teléfono. Borra la carpeta <b>sesion</b> y reinicia el bot.</p>";
+      contenido = "<p>✅ Bot conectado y listo.</p><p>Escribe <b>!ayuda</b> en un grupo.</p>";
     } else if (conCodigo && codigoActual) {
       contenido = `<p class="codigo">${codigoActual}</p>
 <p>En el teléfono del bot: WhatsApp → <b>Dispositivos vinculados</b> → <b>Vincular un dispositivo</b> → <b>Vincular con número de teléfono</b>.</p>`;
@@ -136,58 +135,22 @@ async function iniciarBot() {
       const reconectar = aMedias || codigo !== DisconnectReason.loggedOut;
       qrActual = null;
       codigoActual = null;
-      estado = reconectar ? "iniciando" : "sesion-cerrada";
+      estado = "iniciando";
       console.log("⚠️ Conexión cerrada. Reconectando:", reconectar);
-      if (aMedias) await rm("./sesion", { recursive: true, force: true });
-      if (reconectar) setTimeout(iniciarBot, 3000);
+      // Sesión a medias o cerrada desde el teléfono: se borra para vincular de nuevo
+      if (aMedias || !reconectar) await rm("./sesion", { recursive: true, force: true });
+      setTimeout(iniciarBot, 3000);
     }
   });
 
-  sock.ev.on("messages.upsert", async ({ messages }) => {
-    const msg = messages[0];
-    if (!msg?.message || msg.key.fromMe) return;
-
-    const jid = msg.key.remoteJid;
-    const esGrupo = jid.endsWith("@g.us");
-    if (!esGrupo) return;
-
-    const texto = (
-      msg.message.conversation ||
-      msg.message.extendedTextMessage?.text ||
-      ""
-    )
-      .trim()
-      .toLowerCase();
-
-    if (![".cerrar", ".abrir", ".menu"].includes(texto)) return;
-
-    const remitente = msg.key.participant;
-    const metadata = await sock.groupMetadata(jid);
-    const participante = metadata.participants.find((p) => p.id === remitente);
-    const esAdmin =
-      participante?.admin === "admin" || participante?.admin === "superadmin";
-
-    if (!esAdmin) {
-      await sock.sendMessage(jid, {
-        text: "⛔ Solo los administradores pueden usar estos comandos."
-      });
-      return;
-    }
-
-    if (texto === ".menu") {
-      await sock.sendMessage(jid, {
-        text: "📋 *Comandos del grupo:*\n• *.cerrar* — Solo admins escriben\n• *.abrir* — Todos escriben"
-      });
-  } else if (texto === ".cerrar") {
-  await sock.groupSettingUpdate(jid, "announcement");
-  await sock.sendMessage(jid, {
-    text: "🔒 Grupo cerrado. Solo administradores pueden enviar mensajes."
-  });
-    } else if (texto === ".abrir") {
-      await sock.groupSettingUpdate(jid, "not_announcement");
-      await sock.sendMessage(jid, {
-        text: "🔓 Grupo abierto. Todos pueden enviar mensajes."
-      });
+  sock.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (type !== "notify") return;
+    for (const msg of messages) {
+      try {
+        await manejarMensaje(sock, msg);
+      } catch (error) {
+        console.error("Error al atender un comando:", error.message);
+      }
     }
   });
 }

@@ -64,8 +64,6 @@ http
     let refrescar = true;
     if (estado === "conectado") {
       contenido = "<p>✅ Bot conectado y listo.</p><p>Escribe <b>.menu</b> en un grupo.</p>";
-    } else if (estado === "sesion-cerrada") {
-      contenido = "<p>La sesión se cerró desde el teléfono. Borra la carpeta <b>sesion</b> y reinicia el bot.</p>";
     } else if (conCodigo && codigoActual) {
       contenido = `<p class="codigo">${codigoActual}</p>
 <p>En el teléfono del bot: WhatsApp → <b>Dispositivos vinculados</b> → <b>Vincular un dispositivo</b> → <b>Vincular con número de teléfono</b>.</p>`;
@@ -131,15 +129,16 @@ async function iniciarBot() {
 
     if (connection === "close") {
       const codigo = lastDisconnect?.error?.output?.statusCode;
-      // Un código pedido y no usado deja la sesión a medias: se borra
+      // Sesión cerrada desde el teléfono, o código pedido y no usado:
+      // esos datos ya no sirven, se borran para mostrar un QR nuevo
       const aMedias = !state.creds.account && Boolean(state.creds.me);
-      const reconectar = aMedias || codigo !== DisconnectReason.loggedOut;
+      const borrar = aMedias || codigo === DisconnectReason.loggedOut;
       qrActual = null;
       codigoActual = null;
-      estado = reconectar ? "iniciando" : "sesion-cerrada";
-      console.log("⚠️ Conexión cerrada. Reconectando:", reconectar);
-      if (aMedias) await rm("./sesion", { recursive: true, force: true });
-      if (reconectar) setTimeout(iniciarBot, 3000);
+      estado = "iniciando";
+      console.log("⚠️ Conexión cerrada. Reconectando…");
+      if (borrar) await rm("./sesion", { recursive: true, force: true });
+      setTimeout(iniciarBot, 3000);
     }
   });
 

@@ -1,94 +1,165 @@
-import makeWASocket, {
-  useMultiFileAuthState,
-  DisconnectReason
-} from "@whiskeysockets/baileys";
-import pino from "pino";
-async function iniciarBot() {
-  const { state, saveCreds } = await useMultiFileAuthState("./sesion");
+const { Client, LocalAuth } = require('whatsapp-web.js');
+const qrcode = require('qrcode-terminal');
 
-  const sock = makeWASocket({
-    auth: state,
-    logger: pino({ level: "silent" })
-  });
-calcetin.ev.on("conexión.actualizar", async (actualizar) => {
-  const { conexión } = actualizar;
-  if (conexión === "abierto" && !calcetin.authState.creds.registered) {
-    const telefono = "521XXXXXXXXXX"; // Tu número a 10 dígitos con código de país
-    try {
-      const código = await calcetin.requestPairingCode(telefono);
-      console.log("Tu código de vinculación es:", código);
-    } catch (error) {
-      console.error("Error al pedir el código:", error);
+// Advertencias (se borran si reinicias el bot)
+const advertencias = {};
+
+const client = new Client({
+    authStrategy: new LocalAuth(),
+    puppeteer: {
+        headless: true,
+        args: ['--no-sandbox', '--disable-setuid-sandbox']
     }
-  }
 });
-  
-  sock.ev.on("creds.update", saveCreds);
-sock.ev.on("connection.update", async (update) => {
-const { connection, lastDisconnect } = update;
-if (connection === "open") {
-console.log("✅ Bot conectado y listo.");
-}
-});                                  
-    if (connection === "open") {
-      console.log("✅ Bot conectado y listo.");
+
+client.on('qr', (qr) => {
+    console.log('Escanea este QR con WhatsApp:');
+    qrcode.generate(qr, { small: true });
+});
+
+client.on('ready', () => {
+    console.log('✅ Bot conectado y listo');
+});
+
+client.on('message', async (msg) => {
+    // Solo responde en grupos (funciona en TODOS los grupos)
+    if (!msg.from.includes('@g.us')) return;
+
+    const texto = msg.body.toLowerCase().trim();
+    const chat = await msg.getChat();
+    const autor = msg.author || msg.from;
+    const mencion = msg.mentionedIds;
+
+    // ======================
+    // COMANDO MENÚ
+    // ======================
+    if (texto === '!menu' || texto === '!ayuda' || texto === '!comandos' || texto === '!help') {
+        await msg.reply(
+`🌸 *MENÚ DE COMANDOS - Clan Sakuras L.I.D* 🌸
+
+*Comandos de Moderación* (Solo Administradores):
+
+*!ban @usuario*
+→ Expulsa a una persona del grupo
+
+*!closed* o *!cerrar*
+→ Cierra el grupo (solo admins pueden escribir)
+
+*!open* o *!abrir*
+→ Abre el grupo (todos pueden escribir)
+
+*!warn @usuario [motivo]*
+→ Da una advertencia a un usuario
+Ejemplo: !warn @usuario Falta de respeto
+
+*!advertencias @usuario*
+→ Muestra cuántas advertencias tiene una persona
+
+────────────────────
+*Otros comandos:*
+
+*!menu*
+→ Muestra este menú de comandos
+
+_El bot funciona en todos los grupos del clan._`
+        );
     }
 
-    if (connection === "close") {
-      const codigo = lastDisconnect?.error?.output?.statusCode;
-      const reconectar = codigo !== DisconnectReason.loggedOut;
-      console.log("⚠️ Conexión cerrada. Reconectando:", reconectar);
-      if (reconectar) iniciarBot();
-    }
-  });
+    // !ban @usuario
+    else if (texto.startsWith('!ban')) {
+        const isAdmin = chat.participants.find(p => p.id._serialized === autor)?.isAdmin;
+        if (!isAdmin) return msg.reply('❌ Solo los administradores pueden usar este comando.');
 
-  sock.ev.on("messages.upsert", async ({ messages }) => {
-    const msg = messages[0];
-    if (!msg?.message || msg.key.fromMe) return;
+        if (mencion.length === 0) {
+            return msg.reply('⚠️ Debes mencionar a la persona.\nEjemplo: !ban @usuario');
+        }
 
-    const jid = msg.key.remoteJid;
-    const esGrupo = jid.endsWith("@g.us");
-    if (!esGrupo) return;
-
-    const texto = (
-      msg.message.conversation ||
-      msg.message.extendedTextMessage?.text ||
-      ""
-    )
-      .trim()
-      .toLowerCase();
-
-    if (![".cerrar", ".abrir", ".menu"].includes(texto)) return;
-
-    const remitente = msg.key.participant;
-    const metadata = await sock.groupMetadata(jid);
-    const participante = metadata.participants.find((p) => p.id === remitente);
-    const esAdmin =
-      participante?.admin === "admin" || participante?.admin === "superadmin";
-
-    if (!esAdmin) {
-      await sock.sendMessage(jid, {
-        text: "⛔ Solo los administradores pueden usar estos comandos."
-      });
-      return;
+        try {
+            await chat.removeParticipants(mencion);
+            await msg.reply('✅ Usuario baneado correctamente.');
+        } catch (error) {
+            await msg.reply('❌ No pude banear al usuario. El bot debe ser administrador.');
+        }
     }
 
-    if (texto === ".menu") {
-      await sock.sendMessage(jid, {
-        text: "📋 *Comandos del grupo:*\n• *.cerrar* — Solo admins escriben\n• *.abrir* — Todos escriben"
-      });
-  } else if (texto === ".cerrar") {
-  await sock.groupSettingUpdate(jid, "announcement");
-  await sock.sendMessage(jid, {
-    text: "🔒 Grupo cerrado. Solo administradores pueden enviar mensajes."
-  });
-    } else if (texto === ".abrir") {
-      await sock.groupSettingUpdate(jid, "not_announcement");
-      await sock.sendMessage(jid, {
-        text: "🔓 Grupo abierto. Todos pueden enviar mensajes."
-      });
-    }
-  });
-}
+    // !closed / !cerrar
+    else if (texto === '!closed' || texto === '!cerrar') {
+        const isAdmin = chat.participants.find(p => p.id._serialized === autor)?.isAdmin;
+        if (!isAdmin) return msg.reply('❌ Solo los administradores pueden usar este comando.');
 
-iniciarBot();
+        try {
+            await chat.setMessagesAdminsOnly(true);
+            await msg.reply('🔒 Grupo cerrado. Solo los administradores pueden escribir.');
+        } catch (error) {
+            await msg.reply('❌ Error al cerrar el grupo. El bot debe ser administrador.');
+        }
+    }
+
+    // !open / !abrir
+    else if (texto === '!open' || texto === '!abrir') {
+        const isAdmin = chat.participants.find(p => p.id._serialized === autor)?.isAdmin;
+        if (!isAdmin) return msg.reply('❌ Solo los administradores pueden usar este comando.');
+
+        try {
+            await chat.setMessagesAdminsOnly(false);
+            await msg.reply('🔓 Grupo abierto. Todos pueden escribir.');
+        } catch (error) {
+            await msg.reply('❌ Error al abrir el grupo. El bot debe ser administrador.');
+        }
+    }
+
+    // !warn / !advertencia
+    else if (texto.startsWith('!warn') || texto.startsWith('!advertencia')) {
+        const isAdmin = chat.participants.find(p => p.id._serialized === autor)?.isAdmin;
+        if (!isAdmin) return msg.reply('❌ Solo los administradores pueden dar advertencias.');
+
+        if (mencion.length === 0) {
+            return msg.reply('⚠️ Debes mencionar a la persona.\nEjemplo: !warn @usuario motivo');
+        }
+
+        const usuario = mencion[0];
+        const motivo = msg.body.split(' ').slice(2).join(' ') || 'Sin motivo';
+
+        if (!advertencias[usuario]) advertencias[usuario] = [];
+        advertencias[usuario].push({
+            motivo,
+            fecha: new Date().toLocaleString('es-MX')
+        });
+
+        const total = advertencias[usuario].length;
+
+        await msg.reply(
+            `⚠️ *Advertencia*\n` +
+            `Usuario: @${usuario.split('@')[0]}\n` +
+            `Motivo: ${motivo}\n` +
+            `Total: *${total}*`
+        );
+
+        if (total >= 3) {
+            await msg.reply(`🚨 Este usuario ya tiene *${total} advertencias*.`);
+        }
+    }
+
+    // !advertencias
+    else if (texto.startsWith('!advertencias')) {
+        if (mencion.length === 0) {
+            return msg.reply('⚠️ Debes mencionar a la persona.\nEjemplo: !advertencias @usuario');
+        }
+
+        const usuario = mencion[0];
+        const lista = advertencias[usuario] || [];
+
+        if (lista.length === 0) {
+            return msg.reply('✅ Este usuario no tiene advertencias.');
+        }
+
+        let textoAdv = `📋 *Advertencias de* @${usuario.split('@')[0]}\n\n`;
+        lista.forEach((adv, i) => {
+            textoAdv += `*${i + 1}.* ${adv.motivo}\n📅 ${adv.fecha}\n\n`;
+        });
+
+        await msg.reply(textoAdv);
+    }
+});
+
+client.initialize();
